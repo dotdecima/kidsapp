@@ -1,8 +1,8 @@
-# ☀️ Downsapp — Playful Visual Learning
+# ☀️ KidsApp — Playful Visual Learning
 
 An interactive, visual-first English & Maths learning web app designed specifically for children with Down syndrome — built to feel like an engaging interactive show rather than a dry school worksheet.
 
-## Why Downsapp is Built Differently
+## Why KidsApp is Built Differently
 
 - **Visual-First Whole-Word → Phonics Bridge:** Informed by evidence-based Down syndrome literacy practices (*See and Learn* / Down Syndrome UK), children start by recognizing meaningful whole words paired with lively visuals before transitioning into visual phonics and 3-letter CVC blending.
 - **Interactive Show Energy:** Animated companion **Pip the Bear**, musical Web Audio xylophone/chime feedback, custom playful sound effects, and mini **Dance Party** celebrations every 4 words — plus **My Toybox**, where unlocked words become interactive toys.

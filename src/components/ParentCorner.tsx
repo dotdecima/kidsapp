@@ -100,7 +100,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
         </div>
 
         <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-          Tailor Downsapp to your child&apos;s pace. Research shows starting with familiar whole words (including family
+          Tailor KidsApp to your child&apos;s pace. Research shows starting with familiar whole words (including family
           names!) and clear, unhurried speech builds the fastest reading confidence.
         </p>
 

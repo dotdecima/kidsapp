@@ -154,7 +154,7 @@ export function App() {
           }}
         >
           <span style={{ fontSize: '1.6rem' }}>☀️</span>
-          <span>Downsapp</span>
+          <span>KidsApp</span>
         </button>
 
         <div className="top-actions">
