@@ -1,35 +1,35 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import type { WordItem } from '../data/curriculum';
-import { PipMascot, type PipMood } from '../components/PipMascot';
+import { TeacherHost, type TeacherMood, type TeacherProfile } from '../components/TeacherHost';
 import { soundEngine } from '../audio/soundEngine';
 
 interface WordTrainLevelProps {
+  teacherProfile: TeacherProfile;
   words: WordItem[];
   onEarnStar: (word: WordItem) => void;
   onRoundComplete: (unlockedWord: WordItem) => void;
-  onBack: () => void;
 }
 
 const ROUND_SIZE = 4;
 const CARRIAGE_NOTES = [523.25, 587.33, 659.25];
 
 export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
+  teacherProfile,
   words,
   onEarnStar,
   onRoundComplete,
-  onBack,
 }) => {
   const cvcOnly = words.filter((w) => w.letters.length === 3);
   const [wordIdx, setWordIdx] = useState(0);
   const [stepInRound, setStepInRound] = useState(0);
   const [tappedCount, setTappedCount] = useState(0);
   const [blended, setBlended] = useState(false);
-  const [pipMood, setPipMood] = useState<PipMood>('happy');
+  const [teacherMood, setTeacherMood] = useState<TeacherMood>('happy');
 
   const currentWord = cvcOnly[wordIdx % cvcOnly.length];
 
   const announceStart = useCallback(() => {
-    setPipMood('happy');
+    setTeacherMood('happy');
     soundEngine.playNote(440, 0.16, 0, 'triangle', 0.14);
     soundEngine.playVoiceClip('train_tap', 'Tap each train carriage to hear the sounds!');
   }, []);
@@ -44,7 +44,6 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
   const handleCarriageTap = (idx: number) => {
     if (blended) return;
 
-    // Allow tapping the next glowing carriage (or re-tapping an already tapped carriage)
     if (idx <= tappedCount) {
       soundEngine.playNote(CARRIAGE_NOTES[idx % CARRIAGE_NOTES.length], 0.28, 0, 'triangle', 0.22);
       const letter = currentWord.letters[idx];
@@ -54,14 +53,13 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
         const nextCount = tappedCount + 1;
         setTappedCount(nextCount);
         if (nextCount === currentWord.letters.length) {
-          setPipMood('excited');
+          setTeacherMood('excited');
           window.setTimeout(() => {
             soundEngine.playVoiceClip('train_blend', 'All aboard! Tap Choo Choo to blend the word!');
           }, 620);
         }
       }
     } else {
-      // Gentle nudge toward the glowing carriage
       soundEngine.playGentleNudge();
     }
   };
@@ -69,7 +67,7 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
   const handleBlend = () => {
     if (blended) return;
     setBlended(true);
-    setPipMood('cheering');
+    setTeacherMood('cheering');
     soundEngine.playTrainWhistle();
     window.setTimeout(() => {
       soundEngine.playCue(currentWord.soundCue);
@@ -96,59 +94,43 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
   const readyToBlend = tappedCount >= currentWord.letters.length;
 
   return (
-    <div className="game-panel">
-      <div className="game-header-row">
-        <button type="button" id="level3-back-btn" className="icon-pill-btn" onClick={onBack}>
-          ⬅ Home
-        </button>
-
-        <div className="round-dots" aria-label={`Progress: ${stepInRound} of ${ROUND_SIZE}`}>
-          {Array.from({ length: ROUND_SIZE }).map((_, idx) => (
-            <span key={idx} className={`round-dot ${idx < stepInRound ? 'filled' : ''}`}>
-              {idx < stepInRound ? '⭐' : ''}
-            </span>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          id="level3-hear-word-btn"
-          className="toy-btn toy-btn-sky"
-          style={{ padding: '10px 18px', fontSize: '1.05rem' }}
-          onClick={() => soundEngine.playVoiceClip(`word_${currentWord.id}`, currentWord.word)}
-        >
-          🔊 Hear Word
-        </button>
-      </div>
-
-      <div className="pip-host-row">
-        <PipMascot
-          mood={pipMood}
-          size={102}
+    <div className="lesson-stage">
+      <div className="teacher-stage-top">
+        <TeacherHost
+          profile={teacherProfile}
+          mood={teacherMood}
+          size={138}
           onClick={() => soundEngine.playVoiceClip(`word_${currentWord.id}`, currentWord.word)}
         />
-        <div className="speech-bubble">
+        <div className="teacher-prompt-pill">
           <span>
             {blended
-              ? `🚂 ${currentWord.word.toUpperCase()}! ${currentWord.funPhrase}`
+              ? `🚂 ${currentWord.word.toUpperCase()}!`
               : readyToBlend
-              ? 'All aboard! Tap Choo-Choo to blend!'
-              : 'Tap the glowing carriage!'}
+              ? 'Tap Choo-Choo!'
+              : 'Tap the glowing letter!'}
           </span>
+          <button
+            type="button"
+            id="level3-hear-word-btn"
+            aria-label="Hear word"
+            className="toy-btn toy-btn-sky"
+            style={{ padding: '6px 14px', fontSize: '1.05rem', borderRadius: 16 }}
+            onClick={() => soundEngine.playVoiceClip(`word_${currentWord.id}`, currentWord.word)}
+          >
+            🔊
+          </button>
         </div>
       </div>
 
-      {/* Animated Train Track Stage */}
       <div className="train-track-stage">
-        {/* Visual Preview Pops Out When Blended (and soft peek before to anchor meaning!) */}
         <div
           className={blended ? 'anim-dance' : ''}
           style={{
-            fontSize: blended ? '6.2rem' : '3.8rem',
+            fontSize: blended ? '5.8rem' : '3.6rem',
             lineHeight: 1,
             opacity: blended ? 1 : 0.45,
             transition: 'all 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)',
-            filter: blended ? 'drop-shadow(0 12px 16px rgba(29, 53, 87, 0.18))' : 'none',
           }}
           role="img"
           aria-label={currentWord.word}
@@ -157,7 +139,6 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
         </div>
 
         <div className={`train-row ${blended ? 'coupled' : ''}`}>
-          {/* Red Locomotive Engine */}
           <div className="train-engine" aria-hidden="true">
             <div className="train-chimney" />
             <span>🚂</span>
@@ -167,7 +148,6 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
             </div>
           </div>
 
-          {/* 3 Letter Carriages */}
           {currentWord.letters.map((letter, idx) => {
             const isTapped = idx < tappedCount;
             const isNext = idx === tappedCount && !blended;
@@ -190,13 +170,13 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
           })}
         </div>
 
-        <div style={{ minHeight: 74, display: 'flex', alignItems: 'center', marginTop: 14 }}>
+        <div style={{ minHeight: 72, display: 'flex', alignItems: 'center', marginTop: 10 }}>
           {readyToBlend && !blended && (
             <button
               type="button"
               id="train-blend-btn"
               className="toy-btn toy-btn-coral"
-              style={{ fontSize: '1.5rem', padding: '18px 34px', animation: 'gentlePulse 1.2s ease-in-out infinite' }}
+              style={{ fontSize: '1.45rem', padding: '16px 32px', animation: 'gentlePulse 1.2s ease-in-out infinite' }}
               onClick={handleBlend}
             >
               🚂 CHOO-CHOO! BLEND!
@@ -205,11 +185,21 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
           {blended && (
             <div
               className="show-word-big anim-bounce"
-              style={{ fontSize: '3.2rem', padding: '8px 34px', border: `4px solid ${currentWord.color}` }}
+              style={{ fontSize: '3rem', padding: '8px 34px', border: `4px solid ${currentWord.color}` }}
             >
               {currentWord.word}
             </div>
           )}
+        </div>
+      </div>
+
+      <div className="lesson-subbar">
+        <div className="round-dots" aria-label={`Progress: ${stepInRound} of ${ROUND_SIZE}`}>
+          {Array.from({ length: ROUND_SIZE }).map((_, idx) => (
+            <span key={idx} className={`round-dot ${idx < stepInRound ? 'filled' : ''}`}>
+              {idx < stepInRound ? '⭐' : ''}
+            </span>
+          ))}
         </div>
       </div>
     </div>

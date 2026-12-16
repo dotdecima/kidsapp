@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { WordItem } from '../data/curriculum';
+import { TeacherHost, type TeacherProfile } from './TeacherHost';
 
 export interface ParentSettings {
   speechSpeed: 'slow' | 'clear' | 'normal';
@@ -10,10 +11,12 @@ export interface ParentSettings {
 
 interface ParentCornerProps {
   settings: ParentSettings;
+  teacherProfile: TeacherProfile;
   customWords: WordItem[];
   stars: number;
   unlockedCount: number;
   onUpdateSettings: (next: ParentSettings) => void;
+  onUpdateTeacher: (next: TeacherProfile) => void;
   onAddCustomWord: (word: string, emoji: string, customAudioDataUrl?: string) => void;
   onRemoveCustomWord: (id: string) => void;
   onResetProgress: () => void;
@@ -22,12 +25,46 @@ interface ParentCornerProps {
 
 const FAMILY_EMOJIS = ['💛', '👩', '👨', '👧', '👦', '🧸', '🚗', '🐶', '⚽', '🎵'];
 
+// Compress uploaded photo cleanly into a square 280x280 JPEG data URL for fast localStorage saving
+function resizePhotoToSquare(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 280;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('No canvas context'));
+          return;
+        }
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.onerror = reject;
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      }
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 export const ParentCorner: React.FC<ParentCornerProps> = ({
   settings,
+  teacherProfile,
   customWords,
   stars,
   unlockedCount,
   onUpdateSettings,
+  onUpdateTeacher,
   onAddCustomWord,
   onRemoveCustomWord,
   onResetProgress,
@@ -38,6 +75,21 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
   const [recording, setRecording] = useState(false);
   const [recordedAudio, setRecordedAudio] = useState<string | undefined>(undefined);
   const [recorderRef, setRecorderRef] = useState<MediaRecorder | null>(null);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await resizePhotoToSquare(file);
+      onUpdateTeacher({
+        ...teacherProfile,
+        mode: 'parent',
+        parentPhotoUrl: dataUrl,
+      });
+    } catch {
+      // ignore invalid image
+    }
+  };
 
   const handleToggleRecord = async () => {
     if (recording && recorderRef) {
@@ -67,7 +119,6 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
       setRecorderRef(mr);
       setRecording(true);
     } catch {
-      // Microphone permission declined or unavailable
       setRecording(false);
     }
   };
@@ -86,29 +137,110 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
       <div className="parent-modal">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.7rem' }}>
-            👨‍👩‍👧 Parent & Carer Corner
+            👨‍👩‍👧 Parent &amp; Carer Corner
           </h2>
           <button
             type="button"
             id="parent-close-btn"
-            className="icon-pill-btn"
+            className="hud-circle-btn"
             onClick={onClose}
-            style={{ padding: '8px 16px' }}
+            style={{ height: 42, fontSize: '1rem' }}
           >
             ✕ Done
           </button>
         </div>
 
-        <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-          Tailor KidsApp to your child&apos;s pace. Research shows starting with familiar whole words (including family
-          names!) and clear, unhurried speech builds the fastest reading confidence.
-        </p>
+        {/* Upload Parent as Teacher Section */}
+        <div style={{ background: '#eef8ff', borderRadius: 22, padding: 16, border: '2px solid #c9e6fc' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <strong style={{ display: 'block', fontSize: '1.08rem' }}>👩‍🏫 Who is Teaching?</strong>
+              <span style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
+                Use animated Teacher Maya, or upload a photo of Mum / Dad as the on-screen teacher!
+              </span>
+            </div>
+            <div className="segmented">
+              <button
+                type="button"
+                id="teacher-mode-maya"
+                className={teacherProfile.mode === 'maya' ? 'active' : ''}
+                onClick={() => onUpdateTeacher({ ...teacherProfile, mode: 'maya' })}
+              >
+                Teacher Maya
+              </button>
+              <button
+                type="button"
+                id="teacher-mode-parent"
+                className={teacherProfile.mode === 'parent' ? 'active' : ''}
+                onClick={() => onUpdateTeacher({ ...teacherProfile, mode: 'parent' })}
+              >
+                Parent Photo
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 14, flexWrap: 'wrap' }}>
+            <TeacherHost profile={teacherProfile} mood="waving" size={92} />
+
+            <div style={{ flex: 1, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <input
+                type="text"
+                id="parent-teacher-name-input"
+                value={teacherProfile.parentName}
+                onChange={(e) => onUpdateTeacher({ ...teacherProfile, parentName: e.target.value })}
+                placeholder="Teacher name (e.g. Mum, Dad)"
+                maxLength={18}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 14,
+                  border: '2px solid #c9e6fc',
+                  fontFamily: 'var(--font-body)',
+                  fontSize: '0.98rem',
+                }}
+              />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <label
+                  htmlFor="parent-photo-upload"
+                  className="toy-btn toy-btn-sky"
+                  style={{ padding: '9px 16px', fontSize: '0.95rem', borderRadius: 14, cursor: 'pointer' }}
+                >
+                  📷 {teacherProfile.parentPhotoUrl ? 'Change Photo' : 'Upload Mum / Dad Photo'}
+                </label>
+                <input
+                  id="parent-photo-upload"
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  style={{ display: 'none' }}
+                />
+                {teacherProfile.parentPhotoUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateTeacher({ ...teacherProfile, mode: 'maya', parentPhotoUrl: undefined })
+                    }
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 12,
+                      background: '#fee2e2',
+                      color: '#dc2626',
+                      fontSize: '0.88rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* Speech Speed */}
         <div className="setting-row">
           <div>
             <strong>Voice Speed</strong>
-            <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>British English clear pronunciation</div>
+            <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>British neural voice speed</div>
           </div>
           <div className="segmented">
             {(['slow', 'clear', 'normal'] as const).map((speed) => (
@@ -128,7 +260,7 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
         <div className="setting-row">
           <div>
             <strong>Phonics Letter Order</strong>
-            <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>UK Phase 2 (s, a, t, p, i, n) or A–Z</div>
+            <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>UK Phase 2 (s, a, t, p) or A–Z</div>
           </div>
           <div className="segmented">
             <button
@@ -200,9 +332,9 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
 
         {/* Custom Family Words */}
         <div style={{ background: '#fff8ec', borderRadius: 20, padding: 16, border: '2px solid #ffe4b5' }}>
-          <strong style={{ display: 'block', marginBottom: 6 }}>💛 Add Family & Favourite Words (Level 1)</strong>
+          <strong style={{ display: 'block', marginBottom: 6 }}>💛 Add Family &amp; Favourite Words (Level 1)</strong>
           <p style={{ margin: '0 0 10px', fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
-            Add your child&apos;s name, Mum, Dad, or a favourite toy — they appear right at the start of Watch &amp; Tap!
+            Add your child&apos;s name, Mum, Dad, or a favourite toy — and record your own voice!
           </p>
 
           <form onSubmit={handleAdd} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -227,7 +359,6 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
               onClick={handleToggleRecord}
               className={`toy-btn ${recording ? 'toy-btn-coral' : 'toy-btn-sunny'}`}
               style={{ padding: '10px 14px', fontSize: '0.95rem', borderRadius: 14 }}
-              title="Record your own voice saying this word!"
             >
               {recording ? '⏹ Stop' : recordedAudio ? '🎤 Re-record' : '🎤 Record Voice'}
             </button>

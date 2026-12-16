@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import type { WordItem } from '../data/curriculum';
-import { PipMascot } from './PipMascot';
+import { TeacherHost, type TeacherProfile } from './TeacherHost';
 import { soundEngine } from '../audio/soundEngine';
 
 interface ToyboxRoomProps {
+  teacherProfile: TeacherProfile;
   allWords: WordItem[];
   unlockedIds: string[];
-  onBack: () => void;
 }
 
-export const ToyboxRoom: React.FC<ToyboxRoomProps> = ({ allWords, unlockedIds, onBack }) => {
+export const ToyboxRoom: React.FC<ToyboxRoomProps> = ({ teacherProfile, allWords, unlockedIds }) => {
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const handleToyTap = (item: WordItem) => {
@@ -31,28 +31,11 @@ export const ToyboxRoom: React.FC<ToyboxRoomProps> = ({ allWords, unlockedIds, o
   };
 
   return (
-    <div className="game-panel">
-      <div className="game-header-row">
-        <button type="button" id="toybox-back-btn" className="icon-pill-btn" onClick={onBack}>
-          ⬅ Home
-        </button>
-        <div
-          style={{
-            fontFamily: 'var(--font-display)',
-            fontSize: '1.5rem',
-            fontWeight: 700,
-            color: 'var(--ink-primary)',
-          }}
-        >
-          🧸 My Toybox ({unlockedIds.length} / {allWords.length})
-        </div>
-        <div style={{ width: 90 }} />
-      </div>
-
-      <div className="pip-host-row">
-        <PipMascot mood={activeId ? 'cheering' : 'happy'} size={94} />
-        <div className="speech-bubble">
-          <span>Tap your toys to make them dance and sing!</span>
+    <div className="lesson-stage">
+      <div className="teacher-stage-top">
+        <TeacherHost profile={teacherProfile} mood={activeId ? 'cheering' : 'happy'} size={126} />
+        <div className="teacher-prompt-pill">
+          <span>🧸 My Toybox ({unlockedIds.length} / {allWords.length})</span>
         </div>
       </div>
 

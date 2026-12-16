@@ -1,40 +1,38 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { type WordItem, PRAISE_PHRASES } from '../data/curriculum';
-import { PipMascot, type PipMood } from '../components/PipMascot';
+import { TeacherHost, type TeacherMood, type TeacherProfile } from '../components/TeacherHost';
 import { soundEngine } from '../audio/soundEngine';
 
 interface FeedPipLevelProps {
+  teacherProfile: TeacherProfile;
   words: WordItem[];
   choiceCount: 2 | 3;
   showPictureHints: boolean;
   onEarnStar: (word: WordItem) => void;
   onRoundComplete: (unlockedWord: WordItem) => void;
-  onBack: () => void;
 }
 
 const ROUND_SIZE = 4;
 const EXTRA_LETTERS = ['s', 'a', 't', 'p', 'n', 'm', 'd', 'o', 'c', 'b', 'g', 'u', 'i', 'e', 'h'];
 
 export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
+  teacherProfile,
   words,
   choiceCount,
   showPictureHints,
   onEarnStar,
   onRoundComplete,
-  onBack,
 }) => {
   const cvcOnly = useMemo(() => words.filter((w) => w.letters.length === 3), [words]);
   const [subMode, setSubMode] = useState<'match' | 'spell'>('match');
   const [wordIdx, setWordIdx] = useState(0);
   const [stepInRound, setStepInRound] = useState(0);
-  const [pipMood, setPipMood] = useState<PipMood>('happy');
+  const [teacherMood, setTeacherMood] = useState<TeacherMood>('happy');
 
-  // Match mode state
   const [fadedIds, setFadedIds] = useState<string[]>([]);
   const [showHint, setShowHint] = useState(false);
   const [solved, setSolved] = useState(false);
 
-  // Spell mode state
   const [spelledIndex, setSpelledIndex] = useState(0);
   const [wrongTiles, setWrongTiles] = useState<string[]>([]);
   const [spellHint, setSpellHint] = useState(false);
@@ -56,7 +54,6 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
     return [...list.slice(shift), ...list.slice(0, shift)];
   }, [cvcOnly, target, wordIdx, choiceCount]);
 
-  // Letter tiles for Spell mode: the target letters + 1 friendly distractor
   const spellTiles = useMemo(() => {
     const needed = target.letters[spelledIndex] || target.letters[0];
     const pool: string[] = [needed];
@@ -72,9 +69,9 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
   }, [target, spelledIndex, wordIdx]);
 
   const speakPrompt = useCallback(() => {
-    setPipMood('listening');
+    setTeacherMood('listening');
     if (subMode === 'match') {
-      soundEngine.playVoiceClip(`feed_${target.id}`, `Give Pip the ${target.word}!`);
+      soundEngine.playVoiceClip(`feed_${target.id}`, `Give me the ${target.word}!`);
     } else {
       soundEngine.playVoiceClip(`build_${target.id}`, `Let's build ${target.word}! Tap the first letter!`);
     }
@@ -93,7 +90,7 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
 
   const completeWordSuccess = () => {
     setSolved(true);
-    setPipMood('cheering');
+    setTeacherMood('cheering');
     soundEngine.playSuccess();
     const praiseIdx = wordIdx % PRAISE_PHRASES.length;
     window.setTimeout(() => {
@@ -124,7 +121,7 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
       soundEngine.playGentleNudge();
       soundEngine.playClipSequence([
         { key: `word_${choice.id}`, fallback: choice.word },
-        { key: `feed_${target.id}`, fallback: `Give Pip the ${target.word}!` },
+        { key: `feed_${target.id}`, fallback: `Give me the ${target.word}!` },
       ]);
       setFadedIds((prev) => (prev.includes(choice.id) ? prev : [...prev, choice.id]));
       setShowHint(true);
@@ -153,49 +150,16 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
   };
 
   return (
-    <div className="game-panel">
-      <div className="game-header-row">
-        <button type="button" id="level4-back-btn" className="icon-pill-btn" onClick={onBack}>
-          ⬅ Home
-        </button>
-
-        <div className="round-dots" aria-label={`Progress: ${stepInRound} of ${ROUND_SIZE}`}>
-          {Array.from({ length: ROUND_SIZE }).map((_, idx) => (
-            <span key={idx} className={`round-dot ${idx < stepInRound ? 'filled' : ''}`}>
-              {idx < stepInRound ? '⭐' : ''}
-            </span>
-          ))}
-        </div>
-
-        <div className="segmented" role="tablist" aria-label="Activity mode">
-          <button
-            type="button"
-            id="mode-match-btn"
-            className={subMode === 'match' ? 'active' : ''}
-            onClick={() => setSubMode('match')}
-          >
-            🥣 Feed Pip
-          </button>
-          <button
-            type="button"
-            id="mode-spell-btn"
-            className={subMode === 'spell' ? 'active' : ''}
-            onClick={() => setSubMode('spell')}
-          >
-            🧩 Build Word
-          </button>
-        </div>
-      </div>
-
-      <div className="pip-host-row">
-        <PipMascot mood={pipMood} size={108} onClick={speakPrompt} />
-        <div className="speech-bubble">
+    <div className="lesson-stage">
+      <div className="teacher-stage-top">
+        <TeacherHost profile={teacherProfile} mood={teacherMood} size={138} onClick={speakPrompt} />
+        <div className="teacher-prompt-pill">
           {subMode === 'match' ? (
             <>
-              <span>Give me</span>
+              <span>Find</span>
               <strong
                 style={{
-                  fontSize: '1.5em',
+                  fontSize: '1.35em',
                   color: target.color,
                   background: '#ffffff',
                   padding: '2px 14px',
@@ -205,21 +169,21 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
               >
                 {target.word}
               </strong>
-              {showPictureHints && <span style={{ fontSize: '1.4em' }}>{target.emoji}</span>}
+              {showPictureHints && <span style={{ fontSize: '1.35em' }}>{target.emoji}</span>}
             </>
           ) : (
             <>
-              <span>Build</span>
-              <strong style={{ fontSize: '1.45em', color: target.color }}>{target.word}</strong>
-              <span style={{ fontSize: '1.45em' }}>{target.emoji}</span>
+              <span>Spell</span>
+              <strong style={{ fontSize: '1.35em', color: target.color }}>{target.word}</strong>
+              <span style={{ fontSize: '1.35em' }}>{target.emoji}</span>
             </>
           )}
           <button
             type="button"
             id="level4-hear-btn"
-            aria-label="Hear again"
+            aria-label="Hear word"
             className="toy-btn toy-btn-sky"
-            style={{ padding: '8px 14px', fontSize: '1.1rem', borderRadius: 16 }}
+            style={{ padding: '6px 14px', fontSize: '1.05rem', borderRadius: 16 }}
             onClick={() => soundEngine.playVoiceClip(`word_${target.id}`, target.word)}
           >
             🔊
@@ -262,8 +226,8 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
           })}
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22, width: '100%' }}>
-          <div style={{ fontSize: '5.5rem', lineHeight: 1 }} className={solved ? 'anim-dance' : ''}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, width: '100%' }}>
+          <div style={{ fontSize: '4.8rem', lineHeight: 1 }} className={solved ? 'anim-dance' : ''}>
             {target.emoji}
           </div>
 
@@ -272,10 +236,7 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
               const isFilled = idx < spelledIndex;
               const isCurrent = idx === spelledIndex && !solved;
               return (
-                <div
-                  key={idx}
-                  className={`spell-slot ${isFilled ? 'filled' : ''} ${isCurrent ? 'current' : ''}`}
-                >
+                <div key={idx} className={`spell-slot ${isFilled ? 'filled' : ''} ${isCurrent ? 'current' : ''}`}>
                   {isFilled ? letter : ''}
                 </div>
               );
@@ -301,6 +262,35 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
           </div>
         </div>
       )}
+
+      <div className="lesson-subbar">
+        <div className="round-dots" aria-label={`Progress: ${stepInRound} of ${ROUND_SIZE}`}>
+          {Array.from({ length: ROUND_SIZE }).map((_, idx) => (
+            <span key={idx} className={`round-dot ${idx < stepInRound ? 'filled' : ''}`}>
+              {idx < stepInRound ? '⭐' : ''}
+            </span>
+          ))}
+        </div>
+
+        <div className="segmented" role="tablist" aria-label="Activity mode">
+          <button
+            type="button"
+            id="mode-match-btn"
+            className={subMode === 'match' ? 'active' : ''}
+            onClick={() => setSubMode('match')}
+          >
+            🥣 Match
+          </button>
+          <button
+            type="button"
+            id="mode-spell-btn"
+            className={subMode === 'spell' ? 'active' : ''}
+            onClick={() => setSubMode('spell')}
+          >
+            🧩 Spell
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

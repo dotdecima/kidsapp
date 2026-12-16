@@ -14,6 +14,22 @@ class SoundEngine {
   private activeAudio: HTMLAudioElement | null = null;
   private bufferCache = new Map<string, AudioBuffer>();
   private sequenceToken = 0;
+  private speakingListeners = new Set<(speaking: boolean) => void>();
+  private isSpeakingNow = false;
+
+  public subscribeSpeaking(listener: (speaking: boolean) => void): () => void {
+    this.speakingListeners.add(listener);
+    listener(this.isSpeakingNow);
+    return () => {
+      this.speakingListeners.delete(listener);
+    };
+  }
+
+  private setSpeaking(val: boolean) {
+    if (this.isSpeakingNow === val) return;
+    this.isSpeakingNow = val;
+    this.speakingListeners.forEach((fn) => fn(val));
+  }
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -86,6 +102,7 @@ class SoundEngine {
 
   public stopSpeech() {
     this.sequenceToken += 1;
+    this.setSpeaking(false);
     if (this.activeSource) {
       try {
         this.activeSource.onended = null;
@@ -150,14 +167,19 @@ class SoundEngine {
           source.playbackRate.value = Math.max(0.75, Math.min(1.2, this.speechRate));
           source.connect(ctx.destination);
           this.activeSource = source;
+          this.setSpeaking(true);
           source.onended = () => {
-            if (this.activeSource === source) this.activeSource = null;
+            if (this.activeSource === source) {
+              this.activeSource = null;
+              this.setSpeaking(false);
+            }
             resolve();
           };
           source.start(0);
         });
         return;
       } catch {
+        this.setSpeaking(false);
         // Fall through to HTMLAudioElement / speechSynthesis fallback
       }
     }
@@ -170,16 +192,27 @@ class SoundEngine {
         const audio = new Audio(url);
         audio.playbackRate = Math.max(0.75, Math.min(1.2, this.speechRate));
         this.activeAudio = audio;
+        this.setSpeaking(true);
         audio.onended = () => {
-          if (this.activeAudio === audio) this.activeAudio = null;
+          if (this.activeAudio === audio) {
+            this.activeAudio = null;
+            this.setSpeaking(false);
+          }
           resolve();
         };
-        audio.onerror = () => reject(new Error('Audio element error'));
+        audio.onerror = () => {
+          this.setSpeaking(false);
+          reject(new Error('Audio element error'));
+        };
         const p = audio.play();
-        if (p) p.catch(reject);
+        if (p) p.catch((err) => {
+          this.setSpeaking(false);
+          reject(err);
+        });
       });
       return;
     } catch {
+      this.setSpeaking(false);
       // Fall through to browser speechSynthesis
     }
 
@@ -230,8 +263,15 @@ class SoundEngine {
       utter.lang = this.preferredVoice?.lang || 'en-GB';
       utter.rate = opts?.rate ?? Math.min(1.0, this.speechRate * 0.92);
       utter.pitch = opts?.pitch ?? 1.08;
-      utter.onend = () => resolve();
-      utter.onerror = () => resolve();
+      this.setSpeaking(true);
+      utter.onend = () => {
+        this.setSpeaking(false);
+        resolve();
+      };
+      utter.onerror = () => {
+        this.setSpeaking(false);
+        resolve();
+      };
       window.speechSynthesis.speak(utter);
     });
   }
