@@ -1,33 +1,50 @@
 // Multi-sensory Audio Engine:
-// 1. Real pre-recorded British neural voice clips (/audio/*.mp3) for warm, human-like CBeebies-style narration
+// 1. Real pre-recorded British neural voice clips (./audio/*.mp3) decoded & played via Web Audio API
+//    so they play reliably inside timers/useEffects once AudioContext is unlocked on first tap.
 // 2. Parent-recorded custom audio clips for family words
 // 3. Web Audio musical toybox synthesizer for joyful chimes & sound effects
-// 4. Smart Web Speech API fallback (only for unrecorded custom words)
+// 4. Smart Web Speech API fallback (only if a clip is missing or unrecorded)
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private speechRate = 0.96; // Playback rate for neural MP3 clips (0.85 slow, 0.96 clear, 1.08 normal)
   private muted = false;
   private preferredVoice: SpeechSynthesisVoice | null = null;
+  private activeSource: AudioBufferSourceNode | null = null;
   private activeAudio: HTMLAudioElement | null = null;
-  private audioCache = new Map<string, HTMLAudioElement>();
+  private bufferCache = new Map<string, AudioBuffer>();
   private sequenceToken = 0;
 
   constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const loadVoices = () => {
-        const voices = window.speechSynthesis.getVoices();
-        if (!voices.length) return;
-        // Prefer Natural / Neural / Enhanced British voices if ever falling back
-        this.preferredVoice =
-          voices.find((v) => v.lang === 'en-GB' && /natural|neural|online|google uk english female|enhanced|libby|sonia/i.test(v.name)) ||
-          voices.find((v) => v.lang === 'en-GB' && /female|serena|martha|kate/i.test(v.name)) ||
-          voices.find((v) => v.lang === 'en-GB') ||
-          voices.find((v) => v.lang.startsWith('en')) ||
-          voices[0];
+    if (typeof window !== 'undefined') {
+      // Unlock AudioContext on the very first user gesture anywhere on the page
+      const unlock = () => {
+        const ctx = this.getContext();
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
       };
-      loadVoices();
-      window.speechSynthesis.onvoiceschanged = loadVoices;
+      window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('keydown', unlock, { passive: true });
+
+      if ('speechSynthesis' in window) {
+        const loadVoices = () => {
+          const voices = window.speechSynthesis.getVoices();
+          if (!voices.length) return;
+          this.preferredVoice =
+            voices.find(
+              (v) =>
+                v.lang === 'en-GB' &&
+                /natural|neural|online|google uk english female|enhanced|libby|sonia/i.test(v.name)
+            ) ||
+            voices.find((v) => v.lang === 'en-GB' && /female|serena|martha|kate/i.test(v.name)) ||
+            voices.find((v) => v.lang === 'en-GB') ||
+            voices.find((v) => v.lang.startsWith('en')) ||
+            voices[0];
+        };
+        loadVoices();
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+      }
     }
   }
 
@@ -46,6 +63,14 @@ class SoundEngine {
     return this.ctx;
   }
 
+  private resolveClipUrl(clipKey: string, customAudioUrl?: string): string {
+    if (customAudioUrl) return customAudioUrl;
+    // Relative path works on localhost, reverse-proxy subpaths, and GitHub Pages
+    const base = import.meta.env.BASE_URL || './';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${normalizedBase}audio/${clipKey}.mp3`;
+  }
+
   public setSpeechRate(rate: number) {
     this.speechRate = rate;
   }
@@ -61,6 +86,16 @@ class SoundEngine {
 
   public stopSpeech() {
     this.sequenceToken += 1;
+    if (this.activeSource) {
+      try {
+        this.activeSource.onended = null;
+        this.activeSource.stop();
+        this.activeSource.disconnect();
+      } catch {
+        // ignore already stopped
+      }
+      this.activeSource = null;
+    }
     if (this.activeAudio) {
       this.activeAudio.pause();
       this.activeAudio.currentTime = 0;
@@ -71,60 +106,99 @@ class SoundEngine {
     }
   }
 
-  // Play a real neural voice clip from /audio/<clipKey>.mp3 (or a custom data URL)
+  private async loadAudioBuffer(url: string, ctx: AudioContext): Promise<AudioBuffer> {
+    const cached = this.bufferCache.get(url);
+    if (cached) return cached;
+
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} for ${url}`);
+    }
+    const arrayBuf = await resp.arrayBuffer();
+    const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+    if (!url.startsWith('data:')) {
+      this.bufferCache.set(url, decoded);
+    }
+    return decoded;
+  }
+
+  private async playSingleClip(
+    clipKey: string,
+    fallbackText: string | undefined,
+    customAudioUrl: string | undefined,
+    token: number
+  ): Promise<void> {
+    if (this.muted || typeof window === 'undefined' || this.sequenceToken !== token) {
+      return;
+    }
+
+    const url = this.resolveClipUrl(clipKey, customAudioUrl);
+    const ctx = this.getContext();
+
+    // Primary path: Web Audio API decodeAudioData (immune to timer autoplay blocks once unlocked!)
+    if (ctx) {
+      try {
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => {});
+        }
+        const buffer = await this.loadAudioBuffer(url, ctx);
+        if (this.sequenceToken !== token || this.muted) return;
+
+        await new Promise<void>((resolve) => {
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          source.playbackRate.value = Math.max(0.75, Math.min(1.2, this.speechRate));
+          source.connect(ctx.destination);
+          this.activeSource = source;
+          source.onended = () => {
+            if (this.activeSource === source) this.activeSource = null;
+            resolve();
+          };
+          source.start(0);
+        });
+        return;
+      } catch {
+        // Fall through to HTMLAudioElement / speechSynthesis fallback
+      }
+    }
+
+    if (this.sequenceToken !== token || this.muted) return;
+
+    // Secondary path: HTMLAudioElement
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const audio = new Audio(url);
+        audio.playbackRate = Math.max(0.75, Math.min(1.2, this.speechRate));
+        this.activeAudio = audio;
+        audio.onended = () => {
+          if (this.activeAudio === audio) this.activeAudio = null;
+          resolve();
+        };
+        audio.onerror = () => reject(new Error('Audio element error'));
+        const p = audio.play();
+        if (p) p.catch(reject);
+      });
+      return;
+    } catch {
+      // Fall through to browser speechSynthesis
+    }
+
+    if (fallbackText && this.sequenceToken === token && !this.muted) {
+      await this.speakFallback(fallbackText);
+    }
+  }
+
+  // Play a real neural voice clip from ./audio/<clipKey>.mp3 (or a custom data URL)
   public playVoiceClip(clipKey: string, fallbackText?: string, customAudioUrl?: string): Promise<void> {
     if (this.muted || typeof window === 'undefined') {
       return Promise.resolve();
     }
-
     this.stopSpeech();
     const myToken = this.sequenceToken;
-    const src = customAudioUrl || `/audio/${clipKey}.mp3`;
-
-    return new Promise((resolve) => {
-      let audio = customAudioUrl ? new Audio(src) : this.audioCache.get(src);
-      if (!audio) {
-        audio = new Audio(src);
-        audio.preload = 'auto';
-        this.audioCache.set(src, audio);
-      }
-
-      audio.currentTime = 0;
-      audio.playbackRate = Math.max(0.75, Math.min(1.2, this.speechRate));
-      this.activeAudio = audio;
-
-      const finish = () => {
-        if (this.activeAudio === audio) {
-          this.activeAudio = null;
-        }
-        resolve();
-      };
-
-      audio.onended = finish;
-      audio.onerror = () => {
-        if (this.sequenceToken !== myToken) {
-          resolve();
-          return;
-        }
-        // Only fall back to browser TTS if clip doesn't exist
-        if (fallbackText) {
-          this.speakFallback(fallbackText).then(resolve);
-        } else {
-          finish();
-        }
-      };
-
-      const playPromise = audio.play();
-      if (playPromise) {
-        playPromise.catch(() => {
-          // Autoplay blocked before first gesture or missing file
-          finish();
-        });
-      }
-    });
+    return this.playSingleClip(clipKey, fallbackText, customAudioUrl, myToken);
   }
 
-  // Play two neural clips back-to-back smoothly (e.g., praise + word!)
+  // Play multiple neural clips back-to-back smoothly (e.g., praise + word!)
   public async playClipSequence(clips: Array<{ key: string; fallback?: string; customUrl?: string }>) {
     if (this.muted) return;
     this.stopSpeech();
@@ -132,41 +206,8 @@ class SoundEngine {
 
     for (const item of clips) {
       if (this.sequenceToken !== myToken || this.muted) return;
-      await this.playSingleClipWithoutReset(item.key, item.fallback, item.customUrl, myToken);
+      await this.playSingleClip(item.key, item.fallback, item.customUrl, myToken);
     }
-  }
-
-  private playSingleClipWithoutReset(
-    clipKey: string,
-    fallbackText: string | undefined,
-    customAudioUrl: string | undefined,
-    token: number
-  ): Promise<void> {
-    if (this.muted || typeof window === 'undefined' || this.sequenceToken !== token) {
-      return Promise.resolve();
-    }
-    const src = customAudioUrl || `/audio/${clipKey}.mp3`;
-    return new Promise((resolve) => {
-      let audio = customAudioUrl ? new Audio(src) : this.audioCache.get(src);
-      if (!audio) {
-        audio = new Audio(src);
-        this.audioCache.set(src, audio);
-      }
-      audio.currentTime = 0;
-      audio.playbackRate = Math.max(0.75, Math.min(1.2, this.speechRate));
-      this.activeAudio = audio;
-
-      audio.onended = () => resolve();
-      audio.onerror = () => {
-        if (fallbackText && this.sequenceToken === token) {
-          this.speakFallback(fallbackText).then(resolve);
-        } else {
-          resolve();
-        }
-      };
-      const p = audio.play();
-      if (p) p.catch(() => resolve());
-    });
   }
 
   // Fallback browser speech (used only for unrecorded custom family words)
