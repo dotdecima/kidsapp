@@ -13,6 +13,7 @@ export interface WordItem {
   funPhrase: string;
   actionLabel: string;
   isCustom?: boolean;
+  customAudioDataUrl?: string;
 }
 
 export interface PhonicItem {
@@ -265,7 +266,7 @@ export const PRAISE_PHRASES = [
   'High five!',
 ];
 
-export function createCustomWord(wordText: string, emoji = '💛'): WordItem {
+export function createCustomWord(wordText: string, emoji = '💛', customAudioDataUrl?: string): WordItem {
   const clean = wordText.trim().toLowerCase();
   const letters = clean.split('');
   return {
@@ -281,5 +282,6 @@ export function createCustomWord(wordText: string, emoji = '💛'): WordItem {
     funPhrase: `Hooray! ${wordText.trim()}!`,
     actionLabel: 'Celebrate!',
     isCustom: true,
+    customAudioDataUrl,
   };
 }

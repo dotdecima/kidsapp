@@ -21,10 +21,13 @@ export const DanceParty: React.FC<DancePartyProps> = ({
   useEffect(() => {
     soundEngine.playPartyFanfare();
     const timer = window.setTimeout(() => {
-      if (unlockedWord) {
-        soundEngine.speak(`Hooray! Dance party! You unlocked ${unlockedWord.word} for your toybox!`);
+      if (unlockedWord && !unlockedWord.isCustom) {
+        soundEngine.playClipSequence([
+          { key: 'party_yay', fallback: 'Hooray! Super star! Dance party!' },
+          { key: `word_${unlockedWord.id}`, fallback: unlockedWord.word },
+        ]);
       } else {
-        soundEngine.speak('Hooray! Super star! Dance party!');
+        soundEngine.playVoiceClip('party_yay', 'Hooray! Super star! Dance party!');
       }
     }, 550);
     return () => window.clearTimeout(timer);

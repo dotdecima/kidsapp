@@ -26,14 +26,15 @@ export const WatchAndTapLevel: React.FC<WatchAndTapLevelProps> = ({
 
   const currentWord = words[index % words.length];
 
-  const introduceWord = useCallback(
-    (item: WordItem) => {
-      setPipMood('happy');
-      soundEngine.playNote(523.25, 0.2, 0, 'triangle', 0.16);
-      soundEngine.speak(`Look! ${item.word}! Tap ${item.word}!`);
-    },
-    []
-  );
+  const introduceWord = useCallback((item: WordItem) => {
+    setPipMood('happy');
+    soundEngine.playNote(523.25, 0.2, 0, 'triangle', 0.16);
+    if (item.isCustom) {
+      soundEngine.playVoiceClip(`word_${item.id}`, `Look! ${item.word}! Tap ${item.word}!`, item.customAudioDataUrl);
+    } else {
+      soundEngine.playVoiceClip(`intro_${item.id}`, `Look! ${item.word}! Tap ${item.word}!`);
+    }
+  }, []);
 
   useEffect(() => {
     setAlive(false);
@@ -47,8 +48,12 @@ export const WatchAndTapLevel: React.FC<WatchAndTapLevelProps> = ({
   useEffect(() => {
     if (!autoShow || alive) return;
     const nudge = window.setTimeout(() => {
-      soundEngine.speak(`Tap ${currentWord.word}!`);
-    }, 6500);
+      if (currentWord.isCustom) {
+        soundEngine.playVoiceClip(`word_${currentWord.id}`, `Tap ${currentWord.word}!`, currentWord.customAudioDataUrl);
+      } else {
+        soundEngine.playVoiceClip(`intro_${currentWord.id}`, `Tap ${currentWord.word}!`);
+      }
+    }, 6800);
     return () => window.clearTimeout(nudge);
   }, [autoShow, alive, currentWord]);
 
@@ -56,7 +61,11 @@ export const WatchAndTapLevel: React.FC<WatchAndTapLevelProps> = ({
     if (alive) {
       // Replay the silly joy animation when tapped again
       soundEngine.playCue(currentWord.soundCue);
-      soundEngine.speak(currentWord.funPhrase);
+      if (currentWord.isCustom) {
+        soundEngine.playVoiceClip(`word_${currentWord.id}`, currentWord.funPhrase, currentWord.customAudioDataUrl);
+      } else {
+        soundEngine.playVoiceClip(`phrase_${currentWord.id}`, currentWord.funPhrase);
+      }
       return;
     }
 
@@ -64,7 +73,14 @@ export const WatchAndTapLevel: React.FC<WatchAndTapLevelProps> = ({
     setPipMood('cheering');
     soundEngine.playCue(currentWord.soundCue);
     window.setTimeout(() => {
-      soundEngine.speak(`${currentWord.word}! ${currentWord.funPhrase}`);
+      if (currentWord.isCustom) {
+        soundEngine.playVoiceClip(`word_${currentWord.id}`, currentWord.funPhrase, currentWord.customAudioDataUrl);
+      } else {
+        soundEngine.playClipSequence([
+          { key: `word_${currentWord.id}`, fallback: currentWord.word },
+          { key: `phrase_${currentWord.id}`, fallback: currentWord.funPhrase },
+        ]);
+      }
     }, 260);
     onEarnStar(currentWord);
 
@@ -131,7 +147,13 @@ export const WatchAndTapLevel: React.FC<WatchAndTapLevelProps> = ({
             aria-label="Hear again"
             className="toy-btn toy-btn-sky"
             style={{ padding: '8px 14px', fontSize: '1.1rem', borderRadius: 16 }}
-            onClick={() => soundEngine.speak(currentWord.word)}
+            onClick={() =>
+              soundEngine.playVoiceClip(
+                `word_${currentWord.id}`,
+                currentWord.word,
+                currentWord.isCustom ? currentWord.customAudioDataUrl : undefined
+              )
+            }
           >
             🔊
           </button>

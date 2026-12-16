@@ -74,9 +74,9 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
   const speakPrompt = useCallback(() => {
     setPipMood('listening');
     if (subMode === 'match') {
-      soundEngine.speak(`Give Pip the ${target.word}!`);
+      soundEngine.playVoiceClip(`feed_${target.id}`, `Give Pip the ${target.word}!`);
     } else {
-      soundEngine.speak(`Let's build ${target.word}! Tap the first letter!`);
+      soundEngine.playVoiceClip(`build_${target.id}`, `Let's build ${target.word}! Tap the first letter!`);
     }
   }, [subMode, target]);
 
@@ -95,9 +95,12 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
     setSolved(true);
     setPipMood('cheering');
     soundEngine.playSuccess();
-    const praise = PRAISE_PHRASES[wordIdx % PRAISE_PHRASES.length];
+    const praiseIdx = wordIdx % PRAISE_PHRASES.length;
     window.setTimeout(() => {
-      soundEngine.speak(`${praise} ${target.word}!`);
+      soundEngine.playClipSequence([
+        { key: `praise_${praiseIdx}`, fallback: PRAISE_PHRASES[praiseIdx] },
+        { key: `word_${target.id}`, fallback: target.word },
+      ]);
     }, 240);
 
     onEarnStar(target);
@@ -110,7 +113,7 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
         onRoundComplete(target);
       }
       setWordIdx((i) => (i + 1) % cvcOnly.length);
-    }, 1850);
+    }, 2100);
   };
 
   const handleMatchTap = (choice: WordItem) => {
@@ -119,7 +122,10 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
       completeWordSuccess();
     } else {
       soundEngine.playGentleNudge();
-      soundEngine.speak(`That's ${choice.word}! Can you find ${target.word}?`);
+      soundEngine.playClipSequence([
+        { key: `word_${choice.id}`, fallback: choice.word },
+        { key: `feed_${target.id}`, fallback: `Give Pip the ${target.word}!` },
+      ]);
       setFadedIds((prev) => (prev.includes(choice.id) ? prev : [...prev, choice.id]));
       setShowHint(true);
     }
@@ -130,16 +136,17 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
     const expected = target.letters[spelledIndex];
     if (letter === expected) {
       soundEngine.playPop();
-      soundEngine.speak(target.phoneticParts[spelledIndex] || letter, { rate: 0.9 });
+      soundEngine.playVoiceClip(`phoneme_${letter}`, target.phoneticParts[spelledIndex] || letter);
       const nextIdx = spelledIndex + 1;
       setSpelledIndex(nextIdx);
       setWrongTiles([]);
       setSpellHint(false);
       if (nextIdx >= target.letters.length) {
-        window.setTimeout(completeWordSuccess, 350);
+        window.setTimeout(completeWordSuccess, 480);
       }
     } else {
       soundEngine.playGentleNudge();
+      soundEngine.playVoiceClip('try_again', 'Good try!');
       setWrongTiles((prev) => (prev.includes(letter) ? prev : [...prev, letter]));
       setSpellHint(true);
     }
@@ -213,7 +220,7 @@ export const FeedPipLevel: React.FC<FeedPipLevelProps> = ({
             aria-label="Hear again"
             className="toy-btn toy-btn-sky"
             style={{ padding: '8px 14px', fontSize: '1.1rem', borderRadius: 16 }}
-            onClick={() => soundEngine.speak(target.word)}
+            onClick={() => soundEngine.playVoiceClip(`word_${target.id}`, target.word)}
           >
             🔊
           </button>

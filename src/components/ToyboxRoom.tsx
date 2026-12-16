@@ -16,7 +16,14 @@ export const ToyboxRoom: React.FC<ToyboxRoomProps> = ({ allWords, unlockedIds, o
     setActiveId(item.id);
     soundEngine.playCue(item.soundCue);
     window.setTimeout(() => {
-      soundEngine.speak(`${item.word}! ${item.funPhrase}`);
+      if (item.isCustom) {
+        soundEngine.playVoiceClip(`word_${item.id}`, item.funPhrase, item.customAudioDataUrl);
+      } else {
+        soundEngine.playClipSequence([
+          { key: `word_${item.id}`, fallback: item.word },
+          { key: `phrase_${item.id}`, fallback: item.funPhrase },
+        ]);
+      }
     }, 220);
     window.setTimeout(() => {
       setActiveId((prev) => (prev === item.id ? null : prev));

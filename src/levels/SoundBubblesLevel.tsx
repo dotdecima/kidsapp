@@ -55,7 +55,10 @@ export const SoundBubblesLevel: React.FC<SoundBubblesLevelProps> = ({
 
   const askForSound = useCallback((item: PhonicItem) => {
     setPipMood('listening');
-    soundEngine.speak(`Pop the ${item.spokenPhoneme} bubble! ${item.spokenPhoneme}, for ${item.anchorWord}!`);
+    soundEngine.playVoiceClip(
+      `bubble_${item.letter}`,
+      `Pop the ${item.spokenPhoneme} bubble! ${item.spokenPhoneme}, for ${item.anchorWord}!`
+    );
   }, []);
 
   useEffect(() => {
@@ -74,9 +77,12 @@ export const SoundBubblesLevel: React.FC<SoundBubblesLevelProps> = ({
       setPipMood('cheering');
       soundEngine.playPop();
       window.setTimeout(() => soundEngine.playSuccess(), 120);
-      const praise = PRAISE_PHRASES[targetIdx % PRAISE_PHRASES.length];
+      const praiseIdx = targetIdx % PRAISE_PHRASES.length;
       window.setTimeout(() => {
-        soundEngine.speak(`${praise} ${item.spokenPhoneme}, ${item.anchorWord}!`);
+        soundEngine.playClipSequence([
+          { key: `praise_${praiseIdx}`, fallback: PRAISE_PHRASES[praiseIdx] },
+          { key: `phoneme_${item.letter}`, fallback: item.spokenPhoneme },
+        ]);
       }, 240);
 
       const matchingWord = CVC_WORDS.find((w) => w.word === item.anchorWord) || CVC_WORDS[targetIdx % CVC_WORDS.length];
@@ -91,11 +97,14 @@ export const SoundBubblesLevel: React.FC<SoundBubblesLevelProps> = ({
           onRoundComplete(matchingWord);
         }
         setTargetIdx((i) => (i + 1) % orderedPhonics.length);
-      }, 1750);
+      }, 2100);
     } else {
       // Errorless gentle redirect: teach the tapped sound & softly glow the target!
       soundEngine.playGentleNudge();
-      soundEngine.speak(`That's ${item.spokenPhoneme}! Let's find ${target.spokenPhoneme}!`);
+      soundEngine.playClipSequence([
+        { key: `phoneme_${item.letter}`, fallback: item.spokenPhoneme },
+        { key: `bubble_${target.letter}`, fallback: `Pop the ${target.spokenPhoneme} bubble!` },
+      ]);
       setFadedLetters((prev) => (prev.includes(item.letter) ? prev : [...prev, item.letter]));
       setShowHint(true);
     }

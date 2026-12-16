@@ -1,19 +1,27 @@
-// Multi-sensory Audio Engine: Web Audio musical toybox synth + gentle British English speech
+// Multi-sensory Audio Engine:
+// 1. Real pre-recorded British neural voice clips (/audio/*.mp3) for warm, human-like CBeebies-style narration
+// 2. Parent-recorded custom audio clips for family words
+// 3. Web Audio musical toybox synthesizer for joyful chimes & sound effects
+// 4. Smart Web Speech API fallback (only for unrecorded custom words)
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
-  private speechRate = 0.86;
+  private speechRate = 0.96; // Playback rate for neural MP3 clips (0.85 slow, 0.96 clear, 1.08 normal)
   private muted = false;
   private preferredVoice: SpeechSynthesisVoice | null = null;
+  private activeAudio: HTMLAudioElement | null = null;
+  private audioCache = new Map<string, HTMLAudioElement>();
+  private sequenceToken = 0;
 
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const loadVoices = () => {
         const voices = window.speechSynthesis.getVoices();
         if (!voices.length) return;
-        // Prefer friendly British English voice, then any English voice
+        // Prefer Natural / Neural / Enhanced British voices if ever falling back
         this.preferredVoice =
-          voices.find((v) => v.lang === 'en-GB' && /female|libby|sonia|serena|martha|google uk english female/i.test(v.name)) ||
+          voices.find((v) => v.lang === 'en-GB' && /natural|neural|online|google uk english female|enhanced|libby|sonia/i.test(v.name)) ||
+          voices.find((v) => v.lang === 'en-GB' && /female|serena|martha|kate/i.test(v.name)) ||
           voices.find((v) => v.lang === 'en-GB') ||
           voices.find((v) => v.lang.startsWith('en')) ||
           voices[0];
@@ -26,7 +34,8 @@ class SoundEngine {
   private getContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -51,27 +60,135 @@ class SoundEngine {
   }
 
   public stopSpeech() {
+    this.sequenceToken += 1;
+    if (this.activeAudio) {
+      this.activeAudio.pause();
+      this.activeAudio.currentTime = 0;
+      this.activeAudio = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
   }
 
-  public speak(text: string, opts?: { rate?: number; pitch?: number; interrupt?: boolean }): Promise<void> {
+  // Play a real neural voice clip from /audio/<clipKey>.mp3 (or a custom data URL)
+  public playVoiceClip(clipKey: string, fallbackText?: string, customAudioUrl?: string): Promise<void> {
+    if (this.muted || typeof window === 'undefined') {
+      return Promise.resolve();
+    }
+
+    this.stopSpeech();
+    const myToken = this.sequenceToken;
+    const src = customAudioUrl || `/audio/${clipKey}.mp3`;
+
+    return new Promise((resolve) => {
+      let audio = customAudioUrl ? new Audio(src) : this.audioCache.get(src);
+      if (!audio) {
+        audio = new Audio(src);
+        audio.preload = 'auto';
+        this.audioCache.set(src, audio);
+      }
+
+      audio.currentTime = 0;
+      audio.playbackRate = Math.max(0.75, Math.min(1.2, this.speechRate));
+      this.activeAudio = audio;
+
+      const finish = () => {
+        if (this.activeAudio === audio) {
+          this.activeAudio = null;
+        }
+        resolve();
+      };
+
+      audio.onended = finish;
+      audio.onerror = () => {
+        if (this.sequenceToken !== myToken) {
+          resolve();
+          return;
+        }
+        // Only fall back to browser TTS if clip doesn't exist
+        if (fallbackText) {
+          this.speakFallback(fallbackText).then(resolve);
+        } else {
+          finish();
+        }
+      };
+
+      const playPromise = audio.play();
+      if (playPromise) {
+        playPromise.catch(() => {
+          // Autoplay blocked before first gesture or missing file
+          finish();
+        });
+      }
+    });
+  }
+
+  // Play two neural clips back-to-back smoothly (e.g., praise + word!)
+  public async playClipSequence(clips: Array<{ key: string; fallback?: string; customUrl?: string }>) {
+    if (this.muted) return;
+    this.stopSpeech();
+    const myToken = this.sequenceToken;
+
+    for (const item of clips) {
+      if (this.sequenceToken !== myToken || this.muted) return;
+      await this.playSingleClipWithoutReset(item.key, item.fallback, item.customUrl, myToken);
+    }
+  }
+
+  private playSingleClipWithoutReset(
+    clipKey: string,
+    fallbackText: string | undefined,
+    customAudioUrl: string | undefined,
+    token: number
+  ): Promise<void> {
+    if (this.muted || typeof window === 'undefined' || this.sequenceToken !== token) {
+      return Promise.resolve();
+    }
+    const src = customAudioUrl || `/audio/${clipKey}.mp3`;
+    return new Promise((resolve) => {
+      let audio = customAudioUrl ? new Audio(src) : this.audioCache.get(src);
+      if (!audio) {
+        audio = new Audio(src);
+        this.audioCache.set(src, audio);
+      }
+      audio.currentTime = 0;
+      audio.playbackRate = Math.max(0.75, Math.min(1.2, this.speechRate));
+      this.activeAudio = audio;
+
+      audio.onended = () => resolve();
+      audio.onerror = () => {
+        if (fallbackText && this.sequenceToken === token) {
+          this.speakFallback(fallbackText).then(resolve);
+        } else {
+          resolve();
+        }
+      };
+      const p = audio.play();
+      if (p) p.catch(() => resolve());
+    });
+  }
+
+  // Fallback browser speech (used only for unrecorded custom family words)
+  public speak(text: string, opts?: { rate?: number; pitch?: number }): Promise<void> {
+    this.stopSpeech();
+    return this.speakFallback(text, opts);
+  }
+
+  private speakFallback(text: string, opts?: { rate?: number; pitch?: number }): Promise<void> {
     return new Promise((resolve) => {
       if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) {
         resolve();
         return;
       }
-      if (opts?.interrupt !== false) {
-        window.speechSynthesis.cancel();
-      }
+      window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       if (this.preferredVoice) {
         utter.voice = this.preferredVoice;
       }
       utter.lang = this.preferredVoice?.lang || 'en-GB';
-      utter.rate = opts?.rate ?? this.speechRate;
-      utter.pitch = opts?.pitch ?? 1.12;
+      utter.rate = opts?.rate ?? Math.min(1.0, this.speechRate * 0.92);
+      utter.pitch = opts?.pitch ?? 1.08;
       utter.onend = () => resolve();
       utter.onerror = () => resolve();
       window.speechSynthesis.speak(utter);

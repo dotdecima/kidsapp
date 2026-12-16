@@ -73,7 +73,7 @@ export function App() {
 
   // Sync speech rate & persistence
   useEffect(() => {
-    const rate = settings.speechSpeed === 'slow' ? 0.74 : settings.speechSpeed === 'normal' ? 0.98 : 0.86;
+    const rate = settings.speechSpeed === 'slow' ? 0.85 : settings.speechSpeed === 'normal' ? 1.08 : 0.96;
     soundEngine.setSpeechRate(rate);
   }, [settings.speechSpeed]);
 
@@ -127,9 +127,9 @@ export function App() {
     }
   };
 
-  const openLevel = (targetScreen: Screen, introText: string) => {
+  const openLevel = (targetScreen: Screen, clipKey: string, fallbackText: string) => {
     soundEngine.playPop();
-    soundEngine.speak(introText);
+    soundEngine.playVoiceClip(clipKey, fallbackText);
     setScreen(targetScreen);
   };
 
@@ -222,7 +222,7 @@ export function App() {
                   type="button"
                   id="quick-play-show-btn"
                   className="toy-btn toy-btn-sunny"
-                  onClick={() => openLevel('level1', 'Yay! Time for Watch and Tap!')}
+                  onClick={() => openLevel('level1', 'level1_intro', 'Yay! Time for Watch and Tap!')}
                 >
                   ▶ Start the Show!
                 </button>
@@ -232,7 +232,7 @@ export function App() {
                 size={138}
                 onClick={() => {
                   soundEngine.playSuccess();
-                  soundEngine.speak("Hi! I'm Pip! Let's play and read together!");
+                  soundEngine.playVoiceClip('welcome', "Hi! I'm Pip! Let's play and read together!");
                 }}
               />
             </section>
@@ -274,7 +274,7 @@ export function App() {
                   id="card-level-1"
                   className="level-card"
                   style={{ '--card-shadow': '#f3c969' } as React.CSSProperties}
-                  onClick={() => openLevel('level1', 'Level 1! Watch and Tap!')}
+                  onClick={() => openLevel('level1', 'level1_intro', 'Yay! Time for Watch and Tap!')}
                 >
                   <div className="level-icon-badge" style={{ background: '#FFF3C4' }}>
                     📺
@@ -293,7 +293,7 @@ export function App() {
                   id="card-level-2"
                   className="level-card"
                   style={{ '--card-shadow': '#8fd3e8' } as React.CSSProperties}
-                  onClick={() => openLevel('level2', 'Level 2! Sound Bubbles!')}
+                  onClick={() => openLevel('level2', 'level2_intro', "Let's pop some Sound Bubbles!")}
                 >
                   <div className="level-icon-badge" style={{ background: '#DFF4FF' }}>
                     🫧
@@ -312,7 +312,7 @@ export function App() {
                   id="card-level-3"
                   className="level-card"
                   style={{ '--card-shadow': '#f7a595' } as React.CSSProperties}
-                  onClick={() => openLevel('level3', 'Level 3! All aboard the Word Train!')}
+                  onClick={() => openLevel('level3', 'level3_intro', 'All aboard the Word Train!')}
                 >
                   <div className="level-icon-badge" style={{ background: '#FFE5E0' }}>
                     🚂
@@ -331,7 +331,7 @@ export function App() {
                   id="card-level-4"
                   className="level-card"
                   style={{ '--card-shadow': '#8be0d7' } as React.CSSProperties}
-                  onClick={() => openLevel('level4', 'Level 4! Feed Pip and build words!')}
+                  onClick={() => openLevel('level4', 'level4_intro', "Let's feed Pip and build words!")}
                 >
                   <div className="level-icon-badge" style={{ background: '#DCFBF7' }}>
                     🥣
@@ -459,8 +459,8 @@ export function App() {
           stars={stars}
           unlockedCount={unlockedIds.length}
           onUpdateSettings={setSettings}
-          onAddCustomWord={(word, emoji) => {
-            const created = createCustomWord(word, emoji);
+          onAddCustomWord={(word, emoji, customAudioDataUrl) => {
+            const created = createCustomWord(word, emoji, customAudioDataUrl);
             setCustomWords((prev) => [created, ...prev]);
             setUnlockedIds((prev) => [...prev, created.id]);
           }}

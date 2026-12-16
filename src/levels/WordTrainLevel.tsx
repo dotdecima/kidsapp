@@ -31,7 +31,7 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
   const announceStart = useCallback(() => {
     setPipMood('happy');
     soundEngine.playNote(440, 0.16, 0, 'triangle', 0.14);
-    soundEngine.speak('Tap each train carriage to hear the sounds!');
+    soundEngine.playVoiceClip('train_tap', 'Tap each train carriage to hear the sounds!');
   }, []);
 
   useEffect(() => {
@@ -47,7 +47,8 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
     // Allow tapping the next glowing carriage (or re-tapping an already tapped carriage)
     if (idx <= tappedCount) {
       soundEngine.playNote(CARRIAGE_NOTES[idx % CARRIAGE_NOTES.length], 0.28, 0, 'triangle', 0.22);
-      soundEngine.speak(currentWord.phoneticParts[idx] || currentWord.letters[idx], { rate: 0.85 });
+      const letter = currentWord.letters[idx];
+      soundEngine.playVoiceClip(`phoneme_${letter}`, currentWord.phoneticParts[idx] || letter);
 
       if (idx === tappedCount) {
         const nextCount = tappedCount + 1;
@@ -55,8 +56,8 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
         if (nextCount === currentWord.letters.length) {
           setPipMood('excited');
           window.setTimeout(() => {
-            soundEngine.speak('Now tap Choo Choo to blend the word!');
-          }, 550);
+            soundEngine.playVoiceClip('train_blend', 'All aboard! Tap Choo Choo to blend the word!');
+          }, 620);
         }
       }
     } else {
@@ -72,7 +73,10 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
     soundEngine.playTrainWhistle();
     window.setTimeout(() => {
       soundEngine.playCue(currentWord.soundCue);
-      soundEngine.speak(`${currentWord.word}! ${currentWord.funPhrase}`);
+      soundEngine.playClipSequence([
+        { key: `word_${currentWord.id}`, fallback: currentWord.word },
+        { key: `phrase_${currentWord.id}`, fallback: currentWord.funPhrase },
+      ]);
     }, 520);
 
     onEarnStar(currentWord);
@@ -86,7 +90,7 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
         onRoundComplete(currentWord);
       }
       setWordIdx((i) => (i + 1) % cvcOnly.length);
-    }, 2600);
+    }, 2800);
   };
 
   const readyToBlend = tappedCount >= currentWord.letters.length;
@@ -111,14 +115,18 @@ export const WordTrainLevel: React.FC<WordTrainLevelProps> = ({
           id="level3-hear-word-btn"
           className="toy-btn toy-btn-sky"
           style={{ padding: '10px 18px', fontSize: '1.05rem' }}
-          onClick={() => soundEngine.speak(currentWord.word)}
+          onClick={() => soundEngine.playVoiceClip(`word_${currentWord.id}`, currentWord.word)}
         >
           🔊 Hear Word
         </button>
       </div>
 
       <div className="pip-host-row">
-        <PipMascot mood={pipMood} size={102} onClick={() => soundEngine.speak(currentWord.word)} />
+        <PipMascot
+          mood={pipMood}
+          size={102}
+          onClick={() => soundEngine.playVoiceClip(`word_${currentWord.id}`, currentWord.word)}
+        />
         <div className="speech-bubble">
           <span>
             {blended

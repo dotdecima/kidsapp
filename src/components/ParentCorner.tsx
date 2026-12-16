@@ -14,7 +14,7 @@ interface ParentCornerProps {
   stars: number;
   unlockedCount: number;
   onUpdateSettings: (next: ParentSettings) => void;
-  onAddCustomWord: (word: string, emoji: string) => void;
+  onAddCustomWord: (word: string, emoji: string, customAudioDataUrl?: string) => void;
   onRemoveCustomWord: (id: string) => void;
   onResetProgress: () => void;
   onClose: () => void;
@@ -35,13 +35,50 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
 }) => {
   const [newWord, setNewWord] = useState('');
   const [selectedEmoji, setSelectedEmoji] = useState('💛');
+  const [recording, setRecording] = useState(false);
+  const [recordedAudio, setRecordedAudio] = useState<string | undefined>(undefined);
+  const [recorderRef, setRecorderRef] = useState<MediaRecorder | null>(null);
+
+  const handleToggleRecord = async () => {
+    if (recording && recorderRef) {
+      recorderRef.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+      mr.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (typeof reader.result === 'string') {
+            setRecordedAudio(reader.result);
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      mr.start();
+      setRecorderRef(mr);
+      setRecording(true);
+    } catch {
+      // Microphone permission declined or unavailable
+      setRecording(false);
+    }
+  };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = newWord.trim();
     if (!cleaned) return;
-    onAddCustomWord(cleaned, selectedEmoji);
+    onAddCustomWord(cleaned, selectedEmoji, recordedAudio);
     setNewWord('');
+    setRecordedAudio(undefined);
   };
 
   return (
@@ -185,6 +222,15 @@ export const ParentCorner: React.FC<ParentCornerProps> = ({
                 fontSize: '1rem',
               }}
             />
+            <button
+              type="button"
+              onClick={handleToggleRecord}
+              className={`toy-btn ${recording ? 'toy-btn-coral' : 'toy-btn-sunny'}`}
+              style={{ padding: '10px 14px', fontSize: '0.95rem', borderRadius: 14 }}
+              title="Record your own voice saying this word!"
+            >
+              {recording ? '⏹ Stop' : recordedAudio ? '🎤 Re-record' : '🎤 Record Voice'}
+            </button>
             <button
               type="submit"
               className="toy-btn toy-btn-meadow"
